@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>MicraftYo 3D</title>
+<style>
+body { margin: 0; overflow: hidden; touch-action: none; background: #000; font-family: sans-serif; }
+#ui { position: absolute; top: 10px; left: 10px; color: white; background: rgba(0,0,0,0.5); padding: 10px; border-radius: 8px; pointer-events: none; font-size: 14px; }
+#room-box { position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,0.7); color: #5f5; padding: 8px 12px; border-radius: 8px; font-size: 13px; user-select: all; }
+#crosshair { position: absolute; top: 50%; left: 50%; width: 16px; height: 16px; transform: translate(-50%, -50%); color: white; font-size: 20px; pointer-events: none; text-align: center; line-height: 16px; }
+.btn { position: absolute; background: rgba(255,255,255,0.25); border: 2px solid rgba(255,255,255,0.5); border-radius: 50%; color: white; font-weight: bold; display: flex; align-items: center; justify-content: center; user-select: none; }
+#dpad { position: absolute; bottom: 20px; left: 20px; width: 140px; height: 140px; }
+#up { top: 0; left: 45px; width: 50px; height: 50px; }
+#down { bottom: 0; left: 45px; width: 50px; height: 50px; }
+#left { top: 45px; left: 0; width: 50px; height: 50px; }
+#right { top: 45px; right: 0; width: 50px; height: 50px; }
+#jump { bottom: 30px; right: 30px; width: 65px; height: 65px; }
+#break-btn { bottom: 110px; right: 30px; width: 55px; height: 55px; background: rgba(255,80,80,0.3); }
+#place-btn { bottom: 30px; right: 110px; width: 55px; height: 55px; background: rgba(80,255,80,0.3); }
+</style>
+</head>
+<body>
+<div id="ui">Мир: <b id="dim-name">Загрузка...</b><br>Подойди к порталу для перехода</div>
+<div id="room-box">Подключение...</div>
+<div id="crosshair">+</div>
+<div id="dpad">
+<div class="btn" id="up">▲</div>
+<div class="btn" id="down">▼</div>
+<div class="btn" id="left">◀</div>
+<div class="btn" id="right">▶</div>
+</div>
+<div class="btn" id="jump">Прыг</div>
+<div class="btn" id="break-btn">Лом</div>
+<div class="btn" id="place-btn">Став</div>
+<script type="module">
+import * as THREE from 'https://esm.sh';
+import { Peer } from 'https://esm.sh';
+
+const params = new URLSearchParams(window.location.search);
+let currentDim = params.get('dim') || 'overworld';
+const targetRoom = params.get('room');
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const light = new THREE.DirectionalLight(0xffffff, 1);
+light.position.set(10, 20, 10);
+scene.add(light);
+scene.add(new THREE.AmbientLight(0x888888));
+
+const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+const mats = {
+grass: new THREE.MeshLambertMaterial({ color: 0x4caf50 }),
+dirt: new THREE.MeshLambertMaterial({ color: 0x795548 }),
+wood: new THREE.MeshLambertMaterial({ color: 0x5d4037 }),
+leaves: new THREE.MeshLambertMaterial({ color: 0x2e7d32 }),
+netherrack: new THREE.MeshLambertMaterial({ color: 0x8b0000 }),
+endstone: new THREE.MeshLambertMaterial({ color: 0xe6e6aa }),
+obsidian: new THREE.MeshLambertMaterial({ color: 0x1a0d26 }),
+siftGrass: new THREE.MeshLambertMaterial({ color: 0xf48fb1 }),
+siftStone: new THREE.MeshLambertMaterial({ color: 0x607d8b }),
+siftWood: new THREE.MeshLambertMaterial({ color: 0x9e9e9e }),
+siftLeaves: new THREE.MeshLambertMaterial({ color: 0xfafafa }),
+portalNether: new THREE.MeshBasicMaterial({ color: 0x9c27b0, transparent: true, opacity: 0.8 }),
+portalEnd: new THREE.MeshBasicMaterial({ color: 0x000000 }),
+portalSift: new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.8 }),
+blub: new THREE.MeshLambertMaterial({ color: 0xffcdd2 })
+};
+
+let worldBlocks = [], portals = [], blubMesh = null;
+const player = { pos: new THREE.Vector3(0, 2, 2), velY: 0, yaw: 0, pitch: 0 };
+function addBlock(x, y, z, type) {
+const mesh = new THREE.Mesh(boxGeo, mats[type]);
+mesh.position.set(x, y, z);
+scene.add(mesh);
+worldBlocks.push(mesh);
+return mesh;
+}
+
+function buildPortal(x, y, z, frameMat, innerMat, targetDim) {
+for (let dy = 0; dy < 4; dy++) { addBlock(x - 1, y + dy, z, frameMat); addBlock(x + 2, y + dy, z, frameMat); }
+for (let dx = 0; dx < 2; dx++) {
+addBlock(x + dx, y, z, frameMat); addBlock(x + dx, y + 3, z, frameMat);
+for (let dy = 1; dy < 3; dy++) portals.push({ mesh: addBlock(x + dx, y + dy, z, innerMat), target: targetDim });
+}
+}
+
+function buildTree(x, y, z, woodMat, leavesMat) {
+for (let i = 1; i <= 3; i++) addBlock(x, y + i, z, woodMat);
+for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) addBlock(x + dx, y + 4, z + dz, leavesMat);
+addBlock(x, y + 5, z, leavesMat);
+}
+
+function loadDimension(dim) {
+currentDim = dim;
+worldBlocks.forEach(b => scene.remove(b));
+worldBlocks = []; portals = [];
+if (blubMesh) { scene.remove(blubMesh); blubMesh = null; }
+const names = { overworld: 'Обычный мир', nether: 'Незер (Ад)', end: 'Энд (Край)', sift: 'The Sift (Сифт)' };
+document.getElementById('dim-name').innerText = names[dim];
+
+if (dim === 'overworld') {
+scene.background = new THREE.Color(0x87ceeb);
+for (let x = -12; x <= 12; x++) for (let z = -12; z <= 12; z++) addBlock(x, 0, z, 'grass');
+buildTree(-6, 0, -6, 'wood', 'leaves'); buildTree(7, 0, 5, 'wood', 'leaves');
+buildPortal(-5, 1, -10, 'obsidian', 'portalNether', 'nether');
+buildPortal(0, 1, -10, 'endstone', 'portalEnd', 'end');
+buildPortal(5, 1, -10, 'siftStone', 'portalSift', 'sift');
+} else if (dim === 'nether') {
+scene.background = new THREE.Color(0x330000);
+for (let x = -12; x <= 12; x++) for (let z = -12; z <= 12; z++) addBlock(x, 0, z, 'netherrack');
+buildPortal(0, 1, -8, 'obsidian', 'portalNether', 'overworld');
+} else if (dim === 'end') {
+scene.background = new THREE.Color(0x0a0a12);
+for (let x = -12; x <= 12; x++) for (let z = -12; z <= 12; z++) addBlock(x, 0, z, 'endstone');
+for (let y = 1; y <= 6; y++) { addBlock(-6, y, -6, 'obsidian'); addBlock(6, y, -6, 'obsidian'); }
+buildPortal(0, 1, -8, 'endstone', 'portalEnd', 'overworld');
+} else if (dim === 'sift') {
+scene.background = new THREE.Color(0x80deea);
+for (let x = -12; x <= 12; x++) for (let z = -12; z <= 12; z++) addBlock(x, (Math.abs(x) > 8 || Math.abs(z) > 8) ? 1 : 0, z, 'siftGrass');
+buildTree(-5, 0, -5, 'siftWood', 'siftLeaves'); buildTree(6, 0, 4, 'siftWood', 'siftLeaves');
+buildPortal(0, 1, -8, 'siftStone', 'portalSift', 'overworld');
+blubMesh = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, 0.7), mats.blub);
+blubMesh.position.set(3, 0.75, -3); scene.add(blubMesh);
+}
+player.pos.set(0, 2, 2);
+}
+
+const keys = { up: false, down: false, left: false, right: false };
+['up', 'down', 'left', 'right'].forEach(k => {
+const el = document.getElementById(k);
+el.addEventListener('touchstart', e => { e.preventDefault(); keys[k] = true; });
+el.addEventListener('touchend', e => { e.preventDefault(); keys[k] = false; });
+});
+document.getElementById('jump').addEventListener('touchstart', e => { e.preventDefault(); if (Math.abs(player.velY) < 0.01) player.velY = 0.22; });
+
+let lastTouch = null;
+renderer.domElement.addEventListener('touchstart', e => { lastTouch = e.touches[0]; });
+renderer.domElement.addEventListener('touchmove', e => {
+if (!lastTouch) return;
+const t = e.touches[0];
+player.yaw -= (t.clientX - lastTouch.clientX) * 0.007;
+player.pitch = Math.max(-1.4, Math.min(1.4, player.pitch - (t.clientY - lastTouch.clientY) * 0.007));
+lastTouch = t;
+});
+
+const raycaster = new THREE.Raycaster();
+document.getElementById('break-btn').addEventListener('touchstart', e => {
+e.preventDefault(); raycaster.setFromCamera({ x: 0, y: 0 }, camera);
+const hits = raycaster.intersectObjects(worldBlocks);
+if (hits.length > 0 && hits[0].distance < 5) { scene.remove(hits[0].object); worldBlocks = worldBlocks.filter(b => b !== hits[0].object); }
+});
+document.getElementById('place-btn').addEventListener('touchstart', e => {
+e.preventDefault(); raycaster.setFromCamera({ x: 0, y: 0 }, camera);
+const hits = raycaster.intersectObjects(worldBlocks);
+if (hits.length > 0 && hits[0].distance < 5) {
+const p = hits[0].object.position.clone().add(hits[0].face.normal);
+addBlock(p.x, p.y, p.z, currentDim === 'sift' ? 'siftGrass' : (currentDim === 'nether' ? 'netherrack' : 'dirt'));
+}
+});
+
+const otherPlayers = {}, peer = new Peer();
+peer.on('open', id => {
+if (targetRoom) { document.getElementById('room-box').innerText = 'Комната: ' + targetRoom; setupConn(peer.connect(targetRoom)); }
+else { document.getElementById('room-box').innerHTML = 'Код комнаты: <b>' + id + '</b>'; }
+});
+peer.on('connection', setupConn);
+function setupConn(conn) {
+conn.on('data', d => {
+if (!otherPlayers[d.id]) {
+otherPlayers[d.id] = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.7, 0.6), new THREE.MeshLambertMaterial({ color: 0xffeb3b }));
+scene.add(otherPlayers[d.id]);
+}
+otherPlayers[d.id].visible = (d.dim === currentDim);
+otherPlayers[d.id].position.set(d.x, d.y - 0.5, d.z);
+});
+setInterval(() => { if (conn.open) conn.send({ id: peer.id, dim: currentDim, x: player.pos.x, y: player.pos.y, z: player.pos.z }); }, 50);
+}
+
+loadDimension(currentDim);
+let portalCooldown = 0;
+function animate() {
+requestAnimationFrame(animate);
+if (portalCooldown > 0) portalCooldown--;
+const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+const rgt = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+if (keys.up) player.pos.addScaledVector(fwd, 0.1);
+if (keys.down) player.pos.addScaledVector(fwd, -0.1);
+if (keys.right) player.pos.addScaledVector(rgt, 0.1);
+if (keys.left) player.pos.addScaledVector(rgt, -0.1);
+player.velY -= 0.012; player.pos.y += player.velY;
+if (player.pos.y <= 2) { player.pos.y = 2; player.velY = 0; }
+camera.position.copy(player.pos); camera.rotation.order = 'YXZ'; camera.rotation.y = player.yaw; camera.rotation.x = player.pitch;
+if (portalCooldown === 0) for (let p of portals) if (player.pos.distanceTo(p.mesh.position) < 1.3) { portalCooldown = 90; loadDimension(p.target); break; }
+if (blubMesh) blubMesh.position.y = 0.75 + Math.abs(Math.sin(Date.now() * 0.005)) * 0.3;
+renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
