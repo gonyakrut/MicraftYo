@@ -6,55 +6,44 @@
     <title>MicraftYo Launcher</title>
     <style>
         body {
-            margin: 0; font-family: 'Segoe UI', sans-serif;
+            margin: 0; font-family: sans-serif;
             background: linear-gradient(135deg, #1b2838 0%, #2a1b3d 100%);
             color: white; display: flex; flex-direction: column;
-            align-items: center; justify-content: center; height: 100vh;
-            text-align: center;
+            align-items: center; justify-content: center; height: 100vh; text-align: center;
         }
         .card {
-            background: rgba(0, 0, 0, 0.5); padding: 30px; border-radius: 16px;
-            border: 2px solid #4a4a4a; max-width: 400px; width: 90%;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+            background: rgba(0, 0, 0, 0.6); padding: 25px; border-radius: 16px;
+            border: 2px solid #555; max-width: 380px; width: 90%;
         }
-        h1 { margin-top: 0; color: #55ff55; text-shadow: 2px 2px #000; }
+        h1 { margin-top: 0; color: #55ff55; }
         select, input, button {
-            width: 100%; padding: 12px; margin: 10px 0; border-radius: 8px;
+            width: 100%; padding: 12px; margin: 8px 0; border-radius: 8px;
             border: none; font-size: 16px; box-sizing: border-box;
         }
         select, input { background: #2c2c2c; color: white; border: 1px solid #555; }
-        button {
-            background: #3c8527; color: white; font-weight: bold;
-            cursor: pointer; border-bottom: 4px solid #2a5e1b;
-        }
-        button:active { transform: translateY(2px); }
+        button { background: #3c8527; color: white; font-weight: bold; cursor: pointer; }
     </style>
 </head>
 <body>
     <div class="card">
         <h1>MicraftYo</h1>
-        <p>Выбери версию и подключись к друзьям</p>
-        
-        <input type="text" id="nick" placeholder="Твой никнейм" value="Steve">
-        
-        <select id="version">
-            <option value="sift/index.html">The Sift (Концепт 2027 — Розовые луга)</option>
-            <option value="v1/index.html">Версия 1.0 (Классический мир)</option>
+        <input type="text" id="nick" placeholder="Твой ник" value="Игрок">
+        <select id="startDim">
+            <option value="overworld">Старт: Обычный мир (все порталы рядом)</option>
+            <option value="sift">Старт: Измерение Сифт (The Sift)</option>
+            <option value="nether">Старт: Незер (Ад)</option>
+            <option value="end">Старт: Энд (Край)</option>
         </select>
-
-        <input type="text" id="room" placeholder="Код комнаты друга (оставь пустым, чтобы создать)">
-        
-        <button onclick="launchGame()">ИГРАТЬ</button>
+        <input type="text" id="room" placeholder="Код комнаты друга (пусто = создать свою)">
+        <button onclick="start()">ИГРАТЬ</button>
     </div>
-
     <script>
-        function launchGame() {
-            const ver = document.getElementById('version').value;
+        function start() {
+            const dim = document.getElementById('startDim').value;
             const nick = encodeURIComponent(document.getElementById('nick').value || 'Player');
             const room = encodeURIComponent(document.getElementById('room').value.trim());
-            window.location.href = `${ver}?nick=${nick}&room=${room}`;
+            window.location.href = `game/index.html?dim=${dim}&nick=${nick}&room=${room}`;
         }
     </script>
 </body>
 </html>
-
